@@ -1781,6 +1781,23 @@ const SplashScreen = ({ onDone }) => {
 
 // ─── SCREEN: LOGIN ────────────────────────────────────────────────
 const LoginScreen = ({ onLogin, onGoRegister, onGoForgot }) => {
+  const [oauthLoading, setOauthLoading] = useState(null); // "google" | "apple" | null
+  const [oauthError, setOauthError] = useState("");
+
+  const handleOAuthLogin = async (provider) => {
+    setOauthError("");
+    setOauthLoading(provider);
+    const { error: oauthErr } = await supabase.auth.signInWithOAuth({
+      provider, // "google" | "apple"
+      options: { redirectTo: window.location.origin },
+    });
+    // Em caso de sucesso o navegador É REDIRECIONADO para o provider — este código abaixo
+    // só executa se a chamada falhar antes do redirect (ex: config errada).
+    if (oauthErr) {
+      setOauthError(oauthErr.message);
+      setOauthLoading(null);
+    }
+  };
   const [email, setEmail]       = useState("");
   const [password, setPassword] = useState("");
   const [showPass, setShowPass] = useState(false);
@@ -1813,8 +1830,16 @@ const LoginScreen = ({ onLogin, onGoRegister, onGoForgot }) => {
 
       {/* Social logins */}
       <div className="animate-slide-up" style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 24 }}>
-        <SocialBtn logo="🍎" label="Continuar com Apple"  onClick={onLogin} />
-        <SocialBtn logo="🔵" label="Continuar com Google" onClick={onLogin} />
+        <SocialBtn
+          logo="🍎"
+          label={oauthLoading === "apple" ? "Redirecionando..." : "Continuar com Apple"}
+          onClick={() => handleOAuthLogin("apple")}
+        />
+        <SocialBtn
+          logo="🔵"
+          label={oauthLoading === "google" ? "Redirecionando..." : "Continuar com Google"}
+          onClick={() => handleOAuthLogin("google")}
+        />
       </div>
 
       {/* Divider */}
@@ -1848,12 +1873,12 @@ const LoginScreen = ({ onLogin, onGoRegister, onGoForgot }) => {
       </div>
 
       {/* Error */}
-      {error && (
+      {(error || oauthError) && (
         <div style={{
           background: `${C.danger}18`, border: `1px solid ${C.danger}44`,
           borderRadius: 12, padding: "10px 14px", marginBottom: 16,
           color: C.danger, fontSize: 13, fontWeight: 500,
-        }}>⚠️ {error}</div>
+        }}>⚠️ {error || oauthError}</div>
       )}
 
       {/* Login btn */}
@@ -1882,6 +1907,22 @@ const LoginScreen = ({ onLogin, onGoRegister, onGoForgot }) => {
 
 // ─── SCREEN: REGISTER ─────────────────────────────────────────────
 const RegisterScreen = ({ onLogin, onGoLogin }) => {
+  const [oauthLoading, setOauthLoading] = useState(null);
+  const [oauthError, setOauthError] = useState("");
+
+  const handleOAuthLogin = async (provider) => {
+    setOauthError("");
+    setOauthLoading(provider);
+    const { error: oauthErr } = await supabase.auth.signInWithOAuth({
+      provider,
+      options: { redirectTo: window.location.origin },
+    });
+    if (oauthErr) {
+      setOauthError(oauthErr.message);
+      setOauthLoading(null);
+    }
+  };
+
   const [name, setName]         = useState("");
   const [company, setCompany]   = useState("");
   const [email, setEmail]       = useState("");
@@ -1959,9 +2000,24 @@ const RegisterScreen = ({ onLogin, onGoLogin }) => {
         <div className="animate-slide-up" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
           {/* Social shortcuts */}
           <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 6 }}>
-            <SocialBtn logo="🍎" label="Cadastrar com Apple"  onClick={onLogin} />
-            <SocialBtn logo="🔵" label="Cadastrar com Google" onClick={onLogin} />
+            <SocialBtn
+              logo="🍎"
+              label={oauthLoading === "apple" ? "Redirecionando..." : "Cadastrar com Apple"}
+              onClick={() => handleOAuthLogin("apple")}
+            />
+            <SocialBtn
+              logo="🔵"
+              label={oauthLoading === "google" ? "Redirecionando..." : "Cadastrar com Google"}
+              onClick={() => handleOAuthLogin("google")}
+            />
           </div>
+          {oauthError && (
+            <div style={{
+              background: `${C.danger}18`, border: `1px solid ${C.danger}44`,
+              borderRadius: 12, padding: "10px 14px", marginBottom: 4,
+              color: C.danger, fontSize: 13, fontWeight: 500,
+            }}>⚠️ {oauthError}</div>
+          )}
           <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 4 }}>
             <div style={{ flex: 1, height: 1, background: C.border }}/>
             <span style={{ color: C.muted, fontSize: 13 }}>ou preencha os dados</span>
