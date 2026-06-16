@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import PWAUpdatePrompt from "./PWAUpdatePrompt.jsx";
+import { supabase } from "./supabaseClient.js";
 
 // ─── DESIGN TOKENS — SOLVIA OFICIAL BRANDING ──────────────────────
 const C = {
@@ -1689,7 +1690,7 @@ const ProfileScreen = () => {
         </div>
 
         {/* Logout */}
-        <button style={{
+        <button onClick={async () => { await supabase.auth.signOut(); }} style={{
           width: "100%", padding: "15px", fontSize: 14, fontWeight: 600,
           background: C.card, border: `1px solid ${C.border}`, borderRadius: 16,
           color: C.danger, cursor: "pointer", display: "flex", alignItems: "center",
@@ -1786,10 +1787,13 @@ const LoginScreen = ({ onLogin, onGoRegister, onGoForgot }) => {
   const [loading, setLoading]   = useState(false);
   const [error, setError]       = useState("");
 
-  const handleLogin = () => {
+  const handleLogin = async () => {
     if (!email || !password) { setError("Preencha e-mail e senha."); return; }
     setError(""); setLoading(true);
-    setTimeout(() => { setLoading(false); onLogin(); }, 1400);
+    const { error: authError } = await supabase.auth.signInWithPassword({ email, password });
+    setLoading(false);
+    if (authError) { setError(authError.message); return; }
+    onLogin();
   };
 
   return (
@@ -1909,10 +1913,13 @@ const RegisterScreen = ({ onLogin, onGoLogin }) => {
 
   const handleNext = () => { if (validateStep1()) setStep(2); };
 
-  const handleRegister = () => {
+  const handleRegister = async () => {
     if (!validateStep2()) return;
     setLoading(true);
-    setTimeout(() => { setLoading(false); onLogin(); }, 1600);
+    const { error: authError } = await supabase.auth.signUp({ email, password });
+    setLoading(false);
+    if (authError) { setErrors({ confirm: authError.message }); return; }
+    onLogin();
   };
 
   const strength = password.length === 0 ? 0 : password.length < 6 ? 1 : password.length < 10 ? 2 : 3;
@@ -2068,10 +2075,13 @@ const ForgotScreen = ({ onGoLogin }) => {
   const [sent, setSent]     = useState(false);
   const [loading, setLoading] = useState(false);
 
-  const handleSend = () => {
+  const handleSend = async () => {
     if (!email) return;
     setLoading(true);
-    setTimeout(() => { setLoading(false); setSent(true); }, 1200);
+    const { error: authError } = await supabase.auth.resetPasswordForEmail(email);
+    setLoading(false);
+    if (authError) { return; }
+    setSent(true);
   };
 
   return (
@@ -2148,6 +2158,28 @@ export default function SolviaApp() {
   const [isOnline, setIsOnline] = useState(
     typeof navigator !== "undefined" ? navigator.onLine : true
   );
+
+  // Verifica sessão real do Supabase ao iniciar
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (session) {
+        setAuth("app");
+      } else {
+        setAuth("login");
+      }
+    });
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session) {
+        setAuth("app");
+      } else {
+        setAuth("login");
+        setScreen("home");
+      }
+    });
+
+    return () => subscription.unsubscribe();
+  }, []);
 
   // Detecta perda/retorno de conexão — útil porque o app fica instalável
   // e os dados hoje são mockados, mas no futuro virão de uma API real.
