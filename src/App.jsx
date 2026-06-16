@@ -895,84 +895,145 @@ Seja específico para o segmento "${answers[0]}". Máximo 150 palavras. Formato 
 };
 
 // ─── SCREEN: PROFILE ──────────────────────────────────────────────
-const PROFILE_DATA = {
-  name: "Rafael Mendes",
-  email: "rafael@empresa.com.br",
-  phone: "(11) 99876-5432",
-  company: "Empresa Digital Ltda",
-  plan: "Pro",
-  planPrice: "R$ 497",
-  planAgents: 3,
-  planMaxAgents: 5,
-  status: "active",
-  nextBilling: "15 Jul 2026",
-  daysUntil: 2,
-  memberSince: "Jan 2025",
-  cardBrand: "Visa",
-  cardLast4: "4821",
-  cardExpiry: "08/27",
-  invoices: [
-    { id: "INV-2026-06", date: "15 Jun 2026", amount: "R$ 497,00", status: "paid" },
-    { id: "INV-2026-05", date: "15 Mai 2026", amount: "R$ 497,00", status: "paid" },
-    { id: "INV-2026-04", date: "15 Abr 2026", amount: "R$ 497,00", status: "paid" },
-    { id: "INV-2026-03", date: "15 Mar 2026", amount: "R$ 497,00", status: "paid" },
-  ],
-  usage: { conversations: 298, limit: 500, agents: 3, maxAgents: 5 },
-  contracts: [
-    {
-      id: "CTR-2026-001",
-      title: "Contrato de Prestação de Serviços — Agente Sofia",
-      type: "Novo agente",
-      status: "pending",
-      sentAt: "12 Jun 2026",
-      expiresAt: "19 Jun 2026",
-      pages: 4,
-      body: `CONTRATO DE PRESTAÇÃO DE SERVIÇOS DE INTELIGÊNCIA ARTIFICIAL
+// ─── HELPERS ──────────────────────────────────────────────────────
+const fmtDate = (iso) => {
+  if (!iso) return "—";
+  const d = new Date(iso + "T00:00:00");
+  return d.toLocaleDateString("pt-BR", { day: "2-digit", month: "short", year: "numeric" });
+};
 
-Entre as partes:
+const fmtCents = (cents) => {
+  if (cents == null) return "—";
+  return (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+};
 
-CONTRATADA: Solvia Tecnologia Ltda, inscrita no CNPJ sob o nº 00.000.000/0001-00, com sede em São Paulo/SP.
+const daysUntil = (isoDate) => {
+  if (!isoDate) return null;
+  const diff = new Date(isoDate + "T00:00:00") - new Date();
+  return Math.ceil(diff / (1000 * 60 * 60 * 24));
+};
 
-CONTRATANTE: Empresa Digital Ltda, inscrita no CNPJ sob o nº 11.111.111/0001-11, representada por Rafael Mendes.
+const useProfileData = (refreshKey = 0) => {
+  const [data, setData]       = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError]     = useState(null);
 
-1. OBJETO
-A Contratada se compromete a disponibilizar o Agente de IA "Sofia" para atendimento automatizado 24h via WhatsApp, conforme especificações do Plano Pro.
+  useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) throw new Error("Não autenticado");
+        const uid = user.id;
 
-2. PRAZO
-O presente contrato tem vigência de 12 (doze) meses a partir da data de assinatura, com renovação automática salvo aviso contrário com 30 dias de antecedência.
+        const [
+          { data: profile,  error: eP  },
+          { data: subs,     error: eS  },
+          { data: payments, error: ePm },
+          { data: invs,     error: eI  },
+          { data: contracts,error: eCt },
+          { data: usage,    error: eU  },
+        ] = await Promise.all([
+          supabase.from("profiles").select("*").eq("id", uid).single(),
+          supabase.from("subscriptions").select("*").eq("profile_id", uid).order("created_at", { ascending: false }).limit(1).single(),
+          supabase.from("payment_methods").select("*").eq("profile_id", uid).eq("is_default", true).maybeSingle(),
+          supabase.from("invoices").select("*").eq("profile_id", uid).order("billing_date", { ascending: false }),
+          supabase.from("contracts").select("*").eq("profile_id", uid).order("created_at", { ascending: false }),
+          supabase.from("usage_counters").select("*").eq("profile_id", uid).order("period_start", { ascending: false }).limit(1).maybeSingle(),
+        ]);
 
-3. VALOR E PAGAMENTO
-O valor mensal é de R$ 497,00 (quatrocentos e noventa e sete reais), cobrado via cartão de crédito cadastrado, todo dia 15 de cada mês. Conversas excedentes ao limite do plano serão cobradas proporcionalmente na fatura seguinte.
+        if (eP) throw eP;
 
-4. PROPRIEDADE INTELECTUAL
-Todos os fluxos, prompts e automações desenvolvidos pela Solvia para o agente são de propriedade da Contratada, sendo vedada sua reprodução sem autorização.
+        const sub  = subs     || {};
+        const card = payments || {};
+        const uc   = usage    || {};
 
-5. CONFIDENCIALIDADE
-Ambas as partes se comprometem a manter sigilo sobre informações trocadas durante a vigência deste contrato.
+        const nextBillingIso = sub.next_billing_date || null;
+        const days           = daysUntil(nextBillingIso);
 
-6. RESCISÃO
-O contrato pode ser rescindido por qualquer das partes mediante aviso de 30 dias, sem multa após 3 meses de vigência.
+        if (!cancelled) setData({
+          // profile
+          name:      profile.full_name || user.email,
+          email:     profile.email     || user.email,
+          phone:     profile.phone     || "—",
+          company:   profile.company   || "—",
+          // subscription
+          plan:           sub.plan            || "—",
+          planPrice:      fmtCents(sub.plan_price_cents),
+          planPriceCents: sub.plan_price_cents,
+          status:         sub.status          || "—",
+          nextBilling:    fmtDate(nextBillingIso),
+          nextBillingIso,
+          daysUntil:      days,
+          memberSince:    fmtDate(sub.member_since),
+          maxAgents:      sub.max_agents       || 0,
+          // payment method
+          cardBrand:  card.card_brand  || "—",
+          cardLast4:  card.card_last4  || "••••",
+          cardExpiry: card.card_expiry || "—",
+          // invoices
+          invoices: (invs || []).map(inv => ({
+            id:     inv.external_invoice_id || inv.id.slice(0, 12).toUpperCase(),
+            date:   fmtDate(inv.billing_date),
+            amount: fmtCents(inv.amount_cents),
+            status: inv.status,
+            pdfUrl: inv.pdf_url || null,
+          })),
+          // usage
+          usage: {
+            conversations: uc.conversations_count  || 0,
+            limit:         uc.conversations_limit  || 0,
+            agents:        uc.agents_used          || 0,
+            maxAgents:     uc.agents_limit         || sub.max_agents || 0,
+          },
+          // contracts
+          contracts: (contracts || []).map(c => ({
+            id:        c.id,
+            title:     c.title,
+            type:      c.type,
+            status:    c.status,
+            sentAt:    fmtDate(c.sent_at),
+            expiresAt: fmtDate(c.expires_at),
+            signedAt:  fmtDate(c.signed_at),
+            pages:     c.pages,
+            body:      c.body || "",
+          })),
+        });
+      } catch (err) {
+        if (!cancelled) setError(err.message || "Erro ao carregar dados");
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    load();
+    return () => { cancelled = true; };
+  }, [refreshKey]);
 
-7. FORO
-Fica eleito o foro da Comarca de São Paulo/SP para dirimir eventuais conflitos.`,
-    },
-    {
-      id: "CTR-2025-001",
-      title: "Contrato de Prestação de Serviços — Plano Pro",
-      type: "Contratação inicial",
-      status: "signed",
-      sentAt: "10 Jan 2025",
-      signedAt: "10 Jan 2025",
-      pages: 4,
-      body: "",
-    },
-  ],
+  return { data, loading, error };
 };
 
 const ProfileScreen = () => {
   const [subView, setSubView] = useState(null); // null | "payment" | "invoices" | "plan" | "support" | "contracts"
   const [copied, setCopied] = useState(false);
-  const p = PROFILE_DATA;
+  const [refreshKey, setRefreshKey] = useState(0);
+  const { data: p, loading: profileLoading, error: profileError } = useProfileData(refreshKey);
+
+  if (profileLoading) return (
+    <div style={{ height: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 20, background: C.bg }}>
+      <div style={{ width: 56, height: 56, borderRadius: "50%", background: C.grad, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 26, animation: "spin 2s linear infinite" }}>🤖</div>
+      <p style={{ color: C.muted, fontSize: 15 }}>Carregando perfil...</p>
+    </div>
+  );
+
+  if (profileError || !p) return (
+    <div style={{ height: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 14, padding: 32, background: C.bg }}>
+      <span style={{ fontSize: 48 }}>⚠️</span>
+      <p style={{ fontWeight: 700, fontSize: 16, color: C.text }}>Erro ao carregar perfil</p>
+      <p style={{ color: C.muted, fontSize: 14, textAlign: "center" }}>{profileError}</p>
+    </div>
+  );
 
   const handleCopy = (text) => {
     setCopied(true);
@@ -1322,9 +1383,18 @@ const ProfileScreen = () => {
       if (el.scrollTop + el.clientHeight >= el.scrollHeight - 40) setScrolled(true);
     };
 
-    const handleSign = () => {
+    const handleSign = async () => {
       setSigning(true);
-      setTimeout(() => { setSigning(false); setSigned2(true); }, 1800);
+      const { error: signErr } = await supabase
+        .from("contracts")
+        .update({ status: "signed", signed_at: new Date().toISOString().slice(0, 10) })
+        .eq("id", reading.id);
+      setSigning(false);
+      if (signErr) {
+        alert("Erro ao assinar contrato: " + signErr.message);
+        return;
+      }
+      setSigned2(true);
     };
 
     // ── Signed success ──
@@ -1335,7 +1405,7 @@ const ProfileScreen = () => {
         <p style={{ color: C.muted, fontSize: 15, lineHeight: 1.6, marginBottom: 32 }}>
           Seu contrato foi assinado com sucesso e já está salvo no seu histórico.
         </p>
-        <button className="btn-primary" onClick={() => { setSigned2(false); setReading(null); }} style={{ width: "100%", padding: "16px", fontSize: 15, fontWeight: 700 }}>
+        <button className="btn-primary" onClick={() => { setSigned2(false); setReading(null); setRefreshKey(k => k + 1); }} style={{ width: "100%", padding: "16px", fontSize: 15, fontWeight: 700 }}>
           Voltar aos contratos
         </button>
       </div>
