@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+
+    <!-- Viewport: viewport-fit=cover habilita safe-area em iPhones com notch -->
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover, user-scalable=no"
+    />
+
+    <title>Solvia — IA que devolve o seu tempo</title>
+    <meta
+      name="description"
+      content="Painel Solvia: gerencie agentes de IA, agendamentos e atendimentos automatizados via WhatsApp, Instagram e site."
+    />
+
+    <!-- Cor da barra de status / chrome do navegador -->
+    <meta name="theme-color" content="#00A8FF" />
+    <meta name="background-color" content="#F5F7FA" />
+
+    <!-- PWA: ícone principal e manifest (injetado automaticamente pelo vite-plugin-pwa no build,
+         mas referenciamos o favicon aqui para o ambiente de dev) -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/icons/icon-64.png" />
+    <link rel="alternate icon" href="/favicon.ico" />
+
+    <!-- iOS: comportamento "standalone" ao adicionar à tela de início -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Solvia" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+
+    <!-- Android / Chrome -->
+    <meta name="mobile-web-app-capable" content="yes" />
+
+    <!-- Impede zoom automático em inputs no iOS Safari ao focar (font-size >=16px já ajuda) -->
+    <meta name="format-detection" content="telephone=no" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>
